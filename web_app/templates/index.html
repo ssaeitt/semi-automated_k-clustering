@@ -148,7 +148,7 @@
 
                     <div class="slider-group">
                         <label for="windowSize"><span>Window \(w\) <button type="button" class="info-btn" data-info="w" aria-label="About the window size">i</button></span><output id="window-val" class="slider-value">5</output></label>
-                        <input type="range" id="windowSize" min="2" max="21" value="5" step="1">
+                        <input type="range" id="windowSize" min="4" max="7" value="5" step="1">
                         <div class="info-pop tex2jax_ignore" id="info-w">
                             Points per segment. The data are cut into \(\lfloor n/w \rfloor\) non-overlapping segments and each
                             segment gets one label. The last \(n \bmod w\) points are not clustered (grey in the plots).
@@ -160,8 +160,8 @@
                     <h2>Dissimilarity weights</h2>
 
                     <div class="slider-group">
-                        <label for="lambdaE"><span>\(\lambda_E\) Euclidean <button type="button" class="info-btn" data-info="le" aria-label="About lambda E">i</button></span><output id="le-val" class="slider-value">1.0</output></label>
-                        <input type="range" id="lambdaE" min="0" max="5" value="1.0" step="0.1">
+                        <label for="lambdaE"><span>\(\lambda_E\) Euclidean <button type="button" class="info-btn" data-info="le" aria-label="About lambda E">i</button></span><output id="le-val" class="slider-value">1.00</output></label>
+                        <input type="range" id="lambdaE" min="0.5" max="1.5" value="1.0" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-le">
                             \[\tilde d_{E,ij}=\frac{1}{D_{E,\max}}\sqrt{\sum_{k=1}^{w}(x_{ik}-x_{jk})^2+(y_{ik}-y_{jk})^2}\]
                             Separates segments that sit far apart on the normalised log-log plot.
@@ -169,8 +169,8 @@
                     </div>
 
                     <div class="slider-group">
-                        <label for="lambdaP"><span>\(\lambda_\theta\) Angular (slope) <button type="button" class="info-btn" data-info="lp" aria-label="About lambda theta">i</button></span><output id="lp-val" class="slider-value">1.0</output></label>
-                        <input type="range" id="lambdaP" min="0" max="5" value="1.0" step="0.1">
+                        <label for="lambdaP"><span>\(\lambda_\theta\) Angular (slope) <button type="button" class="info-btn" data-info="lp" aria-label="About lambda theta">i</button></span><output id="lp-val" class="slider-value">1.00</output></label>
+                        <input type="range" id="lambdaP" min="0.5" max="1.5" value="1.0" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-lp">
                             \[\tilde d_{\theta,ij}=\frac{\left|\arctan m_i-\arctan m_j\right|}{90^\circ}\]
                             \(m\) is the log-log slope of the derivative in each segment. Segments with different slopes behave like different flow regimes.
@@ -178,8 +178,8 @@
                     </div>
 
                     <div class="slider-group">
-                        <label for="beta"><span>\(\lambda_\tau\) Temporal <button type="button" class="info-btn" data-info="beta" aria-label="About lambda tau">i</button></span><output id="beta-val" class="slider-value">0.5</output></label>
-                        <input type="range" id="beta" min="0" max="5" value="0.5" step="0.1">
+                        <label for="beta"><span>\(\lambda_\tau\) Temporal <button type="button" class="info-btn" data-info="beta" aria-label="About lambda tau">i</button></span><output id="beta-val" class="slider-value">0.50</output></label>
+                        <input type="range" id="beta" min="0.5" max="1.5" value="0.5" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-beta">
                             \[\tilde d_{\tau,ij}=\frac{\max(0,\ |i-j|-1)}{T_{\max}}\]
                             Penalises grouping segments that are far apart in time, which keeps each regime one continuous interval.
@@ -187,8 +187,8 @@
                     </div>
 
                     <div class="slider-group" id="gammaContainer">
-                        <label for="gammaBlock"><span>\(\lambda_\Lambda\) Inverted-V (shape) <button type="button" class="info-btn" data-info="gb" aria-label="About lambda Lambda">i</button></span><output id="gamma-val" class="slider-value">1.0</output></label>
-                        <input type="range" id="gammaBlock" min="0" max="5" value="1.0" step="0.1">
+                        <label for="gammaBlock"><span>\(\lambda_\Lambda\) Inverted-V (shape) <button type="button" class="info-btn" data-info="gb" aria-label="About lambda Lambda">i</button></span><output id="gamma-val" class="slider-value">1.00</output></label>
+                        <input type="range" id="gammaBlock" min="0.5" max="1.5" value="1.0" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-gb">
                             \[\tilde d_{\Lambda,ij}=\begin{cases}-1 & \text{both segments in an inverted-V block}\\ 0 & \text{otherwise}\end{cases}\]
                             Pulls the wellbore-storage hump (a rising segment followed by a falling one) into the same cluster.

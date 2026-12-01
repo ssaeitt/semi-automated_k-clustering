@@ -57,10 +57,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const sliders = {
         nClusters: { el: $('nClusters'), out: $('n-clusters-val'), digits: 0 },
         windowSize: { el: $('windowSize'), out: $('window-val'), digits: 0 },
-        lambdaE: { el: $('lambdaE'), out: $('le-val'), digits: 1 },
-        lambdaP: { el: $('lambdaP'), out: $('lp-val'), digits: 1 },
-        beta: { el: $('beta'), out: $('beta-val'), digits: 1 },
-        gammaBlock: { el: $('gammaBlock'), out: $('gamma-val'), digits: 1 },
+        lambdaE: { el: $('lambdaE'), out: $('le-val'), digits: 2 },
+        lambdaP: { el: $('lambdaP'), out: $('lp-val'), digits: 2 },
+        beta: { el: $('beta'), out: $('beta-val'), digits: 2 },
+        gammaBlock: { el: $('gammaBlock'), out: $('gamma-val'), digits: 2 },
         p: { el: $('p'), out: $('p-val'), digits: 0 },
         thresholdElbow: { el: $('thresholdElbow'), out: $('t-elbow-val'), digits: 2 },
         tau: { el: $('tau'), out: $('tau-val'), digits: 3 },
@@ -285,7 +285,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const r = document.querySelector(`input[name="kRule"][value="${p.k_rule}"]`);
             if (r) r.checked = true;
         }
-        const set = (k, val) => { if (val !== undefined && val !== null) { sliders[k].el.value = val; sliders[k].el.dispatchEvent(new Event('input')); } };
+        const moved = [];
+        const set = (k, val) => {
+            if (val === undefined || val === null) return;
+            sliders[k].el.value = val;
+            if (Number(sliders[k].el.value) !== Number(val)) moved.push(k);   // outside the slider range or between its steps
+            sliders[k].el.dispatchEvent(new Event('input'));
+        };
         set('nClusters', p.n_clusters); set('windowSize', p.window_size);
         set('lambdaE', p.lambda_e); set('lambdaP', p.lambda_p); set('beta', p.beta);
         set('gammaBlock', p.gamma_block); set('p', p.p); set('delta', p.delta);
@@ -294,6 +300,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('joinRise').checked = riseJoined(p);
         $('thinData').checked = p.thin === 'curve';
         handleMethodChange();
+        return moved;
     }
 
     // ------------------------------------------------------------------
@@ -1044,8 +1051,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!btn) return;
         const entry = state.history[Number(btn.dataset.restore)];
         if (!entry) return;
-        restoreParams(entry.params);
-        showNotification(`Settings of run #${entry.run} restored.`, 'success');
+        const moved = restoreParams(entry.params);
+        if (moved.length) {
+            const names = { windowSize: 'w', lambdaE: 'λE', lambdaP: 'λθ', beta: 'λτ', gammaBlock: 'λΛ' };
+            showNotification(`Settings of run #${entry.run} restored, but ${moved.map(k => names[k] || k).join(', ')} fell outside the current slider range and were moved to the nearest allowed value.`, 'warning');
+        } else {
+            showNotification(`Settings of run #${entry.run} restored.`, 'success');
+        }
     });
 
     $('clearHistory').addEventListener('click', () => {
