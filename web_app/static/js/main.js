@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const r = document.querySelector('input[name="backboneMethod"]:checked');
         return r ? r.value : 'kmeans';
     }
-    // Join the early rise to the hump: sent to the server as early_time_index 'auto' (on) or -1 (off).
+    // Merge PWBS and TWBS (join the early rise to the hump): sent to the server as early_time_index 'auto' (on) or -1 (off).
     function earlyParam() {
         return $('joinRise').checked ? 'auto' : -1;
     }
@@ -229,7 +229,9 @@ document.addEventListener('DOMContentLoaded', function () {
         $('kRuleSection').hidden = !isSemi;
         $('gammaContainer').hidden = !medoids;
         $('additionalParamsBox').hidden = !medoids;   // V-size, storage-block reach, Advanced
+        $('semiNote').hidden = !isSemi;
         $('kmeansNote').hidden = medoids;
+        $('kmedoidsNote').hidden = !medoids;
         // Close tooltips belonging to hidden controls.
         document.querySelectorAll('.info-pop.open').forEach(pop => {
             const btn = document.querySelector(`.info-btn[aria-controls="${pop.id}"]`);
@@ -521,7 +523,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (state.activeTab === 'preview' || (state.activeTab === 'elbow' && !res.elbow)) activateTab('results');
             clearError();
             setStatus(`Run #${state.current.id}: ${methodLabel(state.current)}, k = ${res.k}`
-                + (res.thin && res.thin.mode !== 'off' ? `, ${res.thin.n_used} of ${res.thin.n_in} points after thinning` : ''));
+                + (res.thin && res.thin.mode !== 'off' ? `, ${res.thin.n_used} of ${res.thin.n_in} points after evening out the spacing` : ''));
         } catch (e) {
             if (e.name === 'AbortError' || seq !== state.seq) return;
             showError(state.current ? `${e.message} The plots still show the last successful run.` : e.message);
@@ -717,7 +719,7 @@ document.addEventListener('DOMContentLoaded', function () {
             c.pass ? 'No regime is split.' :
                 c.split.map(([r, n]) => `${regimeName(r)} is split into ${n} intervals`).join('; ') + '.'));
         const th = run.res.thin;
-        if (th && th.mode !== 'off') items.push(`<li><span class="badge note">Note</span><span>Thinned by curve shape: ${th.n_used} of ${th.n_in} points used.</span></li>`);
+        if (th && th.mode !== 'off') items.push(`<li><span class="badge note">Note</span><span>Point spacing evened out: ${th.n_used} of ${th.n_in} points used.</span></li>`);
         $('checksList').innerHTML = items.join('');
     }
     el.plateauTol.addEventListener('input', renderChecks);
@@ -767,7 +769,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const flagged = wins.filter(w => w.inverted_block).length;
         const title = `${wins.length} segments of w = ${run.params.window_size} points`
             + (res.backbone === 'kmedoids' ? `, ${flagged} flagged as inverted-V (p = ${run.params.p}`
-                + (riseJoined(run.params) ? ', early rise joined)' : ')') : '');
+                + (riseJoined(run.params) ? ', PWBS and TWBS merged)' : ')') : '');
         draw('segPlot', traces, baseLayout({
             title: { text: title }, shapes,
             xaxis: axis('Δt (hr)', 'log'), yaxis: axis('Δp′', 'log'),
@@ -864,10 +866,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const ck = computeChecks(run.res, currentTol());
         const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>';
         const weights = `λE = ${p.lambda_e}, λθ = ${p.lambda_p}, λτ = ${p.beta}` + (run.res.backbone === 'kmedoids'
-            ? `, λΛ = ${p.gamma_block}, p = ${p.p}` + (riseJoined(p) ? ', rise joined' : '') : '');
+            ? `, λΛ = ${p.gamma_block}, p = ${p.p}` + (riseJoined(p) ? ', PWBS and TWBS merged' : '') : '');
         const m = ck.mtr;
         return `<dl>
-            <dt>Data</dt><dd>${escapeHtml(run.dataset)}${run.params.thin === 'curve' ? ` (thinned, ${run.data.lndt.length} points)` : ''}</dd>
+            <dt>Data</dt><dd>${escapeHtml(run.dataset)}${run.params.thin === 'curve' ? ` (spacing evened, ${run.data.lndt.length} points)` : ''}</dd>
             <dt>Method</dt><dd>${escapeHtml(methodLabel(run))}</dd>
             <dt>k, w</dt><dd>k = ${run.res.k}${p.method === 'semi_automated' ? ` (${escapeHtml(ruleLabel(p))})` : ''}, w = ${p.window_size}</dd>
             <dt>Weights</dt><dd>${weights}</dd>
@@ -963,7 +965,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('clearHistory').disabled = h.length === 0;
         if (!h.length) { table.innerHTML = '<tbody><tr><td class="left muted">No runs yet.</td></tr></tbody>'; return; }
         const head = `<tr><th>#</th><th class="left">Time</th><th class="left">Data</th><th class="left">Method</th><th>k</th><th>w</th>
-            <th>λE</th><th>λθ</th><th>λτ</th><th>λΛ</th><th>p</th><th>Rise joined</th><th>m_ratio</th><th>δ</th><th>m₀</th>
+            <th>λE</th><th>λθ</th><th>λτ</th><th>λΛ</th><th>p</th><th>PWBS+TWBS</th><th>m_ratio</th><th>δ</th><th>m₀</th>
             <th class="left">MTR</th><th>Contiguous</th><th></th></tr>`;
         const tick = ok => ok ? '✓' : '✗';
         const rows = h.slice().reverse().map((r, i) => {
@@ -972,7 +974,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const k = semi ? `${r.k}${r.k_detected === false ? '*' : ''}` : r.k;
             return `<tr>
                 <td>${r.run}</td><td class="left">${new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-                <td class="left">${escapeHtml(r.dataset)}${p.thin === 'curve' ? ' · thinned' : ''}</td><td class="left">${escapeHtml(method)}</td>
+                <td class="left">${escapeHtml(r.dataset)}${p.thin === 'curve' ? ' (spacing evened)' : ''}</td><td class="left">${escapeHtml(method)}</td>
                 <td title="${r.k_detected === false ? 'fallback k: no elbow detected' : ''}">${k}</td><td>${p.window_size}</td>
                 <td>${p.lambda_e}</td><td>${p.lambda_p}</td><td>${p.beta}</td>
                 <td>${med ? p.gamma_block : '–'}</td><td>${med ? p.p : '–'}</td><td>${med ? (riseJoined(p) ? 'on' : 'off') : '–'}</td>

@@ -65,7 +65,7 @@
                         <label class="toggle" for="thinData">
                             <input type="checkbox" id="thinData">
                             <span class="toggle-track" aria-hidden="true"></span>
-                            <span>Thin by curve shape <button type="button" class="info-btn" data-info="thin" aria-label="About thinning">i</button></span>
+                            <span>Even out point spacing <button type="button" class="info-btn" data-info="thin" aria-label="About evening out point spacing">i</button></span>
                         </label>
                         <div class="info-pop tex2jax_ignore" id="info-thin">
                             Keeps measured points spaced evenly along the derivative curve on the normalised plot, with more points
@@ -93,10 +93,22 @@
                         </div>
                     </fieldset>
 
+                    <p id="semiNote" class="method-note" hidden>
+                        Semi-automated runs the chosen clustering algorithm for every \(k\) from 1 to 10 and records the
+                        total cost \(J(k)\) of each run. It then picks \(k\) with the slope-ratio rule set under
+                        Number of clusters optimisation, so you do not set \(k\) yourself.
+                    </p>
                     <p id="kmeansNote" class="method-note">
                         K-Means clusters the standardised segment features
                         \(\mathbf f = [\lambda_E\hat x,\ \lambda_E\hat y,\ \lambda_\theta\hat m,\ \lambda_\tau\hat i]\)
-                        with plain Euclidean distance.
+                        with plain Euclidean distance. Each cluster centre is the average of its segments, so it need not
+                        lie on the measured curve.
+                    </p>
+                    <p id="kmedoidsNote" class="method-note" hidden>
+                        K-Medoids works on a dissimilarity between every pair of segments,
+                        \(D_{ij}=\lambda_E\tilde d_E+\lambda_\theta\tilde d_\theta+\lambda_\tau\tilde d_\tau+\lambda_\Lambda\tilde d_\Lambda\)
+                        (never below zero). Each cluster centre is a real segment, the medoid, and every other segment joins the
+                        medoid it is least dissimilar to.
                     </p>
                 </section>
 
@@ -194,12 +206,12 @@
                         <label class="toggle" for="joinRise">
                             <input type="checkbox" id="joinRise">
                             <span class="toggle-track" aria-hidden="true"></span>
-                            <span>Join the early rise to the hump <button type="button" class="info-btn" data-info="early" aria-label="About joining the early rise">i</button></span>
+                            <span>Merge PWBS and TWBS <button type="button" class="info-btn" data-info="early" aria-label="About merging PWBS and TWBS">i</button></span>
                         </label>
                         <div class="info-pop tex2jax_ignore" id="info-early">
                             Off: only the block of \(p\) segments around the hump is flagged as wellbore storage.
-                            On: the flag is extended back over the unbroken run of rising segments (\(m&gt;0\)) before the hump,
-                            however long it is, so the unit-slope storage line and the hump form one regime.
+                            On: the flag is extended back over the unbroken run of rising segments (\(m&gt;0\)) before the hump.
+                            This makes PWBS (the unit-slope line) and TWBS (the hump) one cluster, or flow regime.
                             The Segmentation tab shows which segments end up flagged.
                         </div>
                     </div>

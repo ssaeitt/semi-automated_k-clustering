@@ -548,3 +548,5 @@ html.present #previewPlot .empty-state { min-height: 620px; }
 /* Thinning sits in the Data section, under the loaded file. */
 .thin-field { margin-top: 0.9rem; margin-bottom: 0; }
 .check-controls { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+
+.method-note + .method-note { margin-top: 0.5rem; }
