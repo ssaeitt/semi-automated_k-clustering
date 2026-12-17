@@ -61,6 +61,17 @@
                         </div>
                     </form>
                     <div id="uploadReport" class="upload-report" role="alert" hidden></div>
+                    <div class="field thin-field" id="thinContainer">
+                        <label class="toggle" for="thinData">
+                            <input type="checkbox" id="thinData">
+                            <span class="toggle-track" aria-hidden="true"></span>
+                            <span>Thin by curve shape <button type="button" class="info-btn" data-info="thin" aria-label="About thinning">i</button></span>
+                        </label>
+                        <div class="info-pop tex2jax_ignore" id="info-thin">
+                            Keeps measured points spaced evenly along the derivative curve on the normalised plot, with more points
+                            where the curve bends. The plots then show only the points that were kept.
+                        </div>
+                    </div>
                 </section>
 
                 <section class="rail-section">
@@ -70,12 +81,12 @@
                         <select id="clusteringMethod">
                             <option value="kmeans">K-Means</option>
                             <option value="kmedoids">K-Medoids</option>
-                            <option value="semi_automated">Semi-automated (chooses k)</option>
+                            <option value="semi_automated">Semi-automated</option>
                         </select>
                     </div>
 
                     <fieldset class="field backbone-selector" id="backbone-ui" hidden>
-                        <legend>Backbone</legend>
+                        <legend>Clustering algorithm</legend>
                         <div class="segmented">
                             <label><input type="radio" name="backboneMethod" value="kmeans" checked><span>K-Means</span></label>
                             <label><input type="radio" name="backboneMethod" value="kmedoids"><span>K-Medoids</span></label>
@@ -90,59 +101,28 @@
                 </section>
 
                 <section class="rail-section" id="kRuleSection" hidden>
-                    <h2>Choosing k</h2>
-                    <fieldset class="field">
-                        <legend class="visually-hidden">Rule for choosing k</legend>
-                        <div class="segmented">
-                            <label><input type="radio" name="kRule" value="elbow" checked><span>Slope-ratio elbow</span></label>
-                            <label><input type="radio" name="kRule" value="marginal_gain"><span>Marginal gain</span></label>
-                        </div>
-                    </fieldset>
-
+                    <h2>Number of clusters optimisation</h2>
                     <div class="slider-group" id="elbowThresholdContainer">
                         <label for="thresholdElbow"><span>\(m_{ratio}\) Elbow slope ratio <button type="button" class="info-btn" data-info="mr" aria-label="About the elbow ratio">i</button></span><output id="t-elbow-val" class="slider-value">0.75</output></label>
                         <input type="range" id="thresholdElbow" min="0.05" max="1.00" value="0.75" step="0.01">
                         <div class="info-pop tex2jax_ignore" id="info-mr">
                             \[r_k=\frac{|J_{k+1}-J_k|}{|J_k-J_{k-1}|}\]
-                            \(J_k\) is the distortion with \(k\) clusters. As \(r_k\) climbs towards 1, the next drop in \(J\) becomes as
+                            \(J_k\) is the total cost function with \(k\) clusters. As \(r_k\) climbs towards 1, the next drop in \(J\) becomes as
                             large as the previous one: the curve has stopped bending. The chosen \(k\) is the one just before the first \(k\)
                             whose ratio reaches \(m_{ratio}\): \(k^*=\min\{k : r_k\ge m_{ratio}\}-1\).
-                            If no ratio reaches it, the app falls back to \(k=3\) and says so on the Choosing k tab.
+                            If no ratio reaches it, the app falls back to \(k=3\) and says so on the k optimisation tab.
                         </div>
                     </div>
 
-                    <div class="slider-group" id="tauContainer" hidden>
-                        <label for="tau"><span>\(\tau\) Minimum gain per cluster <button type="button" class="info-btn" data-info="tau" aria-label="About tau">i</button></span><output id="tau-val" class="slider-value">0.040</output></label>
-                        <input type="range" id="tau" min="0.005" max="0.15" value="0.04" step="0.005">
-                        <div class="info-pop tex2jax_ignore" id="info-tau">
-                            \[g_k=\frac{J_{k-1}-J_k}{J_1},\qquad k^*=\max\{k : g_k\ge\tau\}\]
-                            \(g_k\) is the share of the one-cluster cost \(J_1\) removed by adding the \(k\)-th cluster.
-                            The chosen \(k\) is the largest one whose cluster still removes at least \(\tau\). If none does, \(k=1\).
-                        </div>
-                    </div>
                 </section>
 
                 <section class="rail-section">
                     <h2>Segments and clusters</h2>
-                    <div class="field" id="thinContainer">
-                        <label class="toggle" for="thinData">
-                            <input type="checkbox" id="thinData">
-                            <span class="toggle-track" aria-hidden="true"></span>
-                            <span>Thin by curve shape <button type="button" class="info-btn" data-info="thin" aria-label="About thinning">i</button></span>
-                        </label>
-                        <div class="info-pop tex2jax_ignore" id="info-thin">
-                            Keeps measured points spaced evenly along the derivative curve on the normalised plot, with more points
-                            where the curve bends. Long straight stretches (for example a unit-slope storage line) keep fewer points,
-                            so densely recorded data are treated like sparse data. No regime boundaries are assumed.
-                            The Results tab shows only the points that were kept.
-                        </div>
-                    </div>
                     <div class="slider-group" id="nClustersContainer">
-                        <label for="nClusters"><span>Clusters \(k\) <button type="button" class="info-btn" data-info="k" aria-label="About the number of clusters">i</button></span><output id="n-clusters-val" class="slider-value">4</output></label>
-                        <input type="range" id="nClusters" min="2" max="10" value="4" step="1">
+                        <label for="nClusters"><span>Clusters \(k\) <button type="button" class="info-btn" data-info="k" aria-label="About the number of clusters">i</button></span><output id="n-clusters-val" class="slider-value">3</output></label>
+                        <input type="range" id="nClusters" min="2" max="10" value="3" step="1">
                         <div class="info-pop tex2jax_ignore" id="info-k">
-                            The number of regimes you ask the algorithm for. It always returns exactly \(k\) clusters,
-                            whether or not the data contains that many physical flow regimes.
+                            The number of clusters, which corresponds to the number of flow regimes.
                         </div>
                     </div>
 
@@ -150,8 +130,9 @@
                         <label for="windowSize"><span>Window \(w\) <button type="button" class="info-btn" data-info="w" aria-label="About the window size">i</button></span><output id="window-val" class="slider-value">5</output></label>
                         <input type="range" id="windowSize" min="4" max="7" value="5" step="1">
                         <div class="info-pop tex2jax_ignore" id="info-w">
-                            Points per segment. The data are cut into \(\lfloor n/w \rfloor\) non-overlapping segments and each
-                            segment gets one label. The last \(n \bmod w\) points are not clustered (grey in the plots).
+                            Number of data points per segment. The total number of data points \(n\) is divided by \(w\), and
+                            \(\lfloor n/w \rfloor\) (rounded down) is the number of segments. Any points left over at the end are not
+                            clustered and are shown in grey.
                         </div>
                     </div>
                 </section>
@@ -164,7 +145,7 @@
                         <input type="range" id="lambdaE" min="0.5" max="1.5" value="1.0" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-le">
                             \[\tilde d_{E,ij}=\frac{1}{D_{E,\max}}\sqrt{\sum_{k=1}^{w}(x_{ik}-x_{jk})^2+(y_{ik}-y_{jk})^2}\]
-                            Separates segments that sit far apart on the normalised log-log plot.
+                            Separates segments that are far apart on the normalised log-log plot.
                         </div>
                     </div>
 
@@ -173,7 +154,8 @@
                         <input type="range" id="lambdaP" min="0.5" max="1.5" value="1.0" step="0.25">
                         <div class="info-pop tex2jax_ignore" id="info-lp">
                             \[\tilde d_{\theta,ij}=\frac{\left|\arctan m_i-\arctan m_j\right|}{90^\circ}\]
-                            \(m\) is the log-log slope of the derivative in each segment. Segments with different slopes behave like different flow regimes.
+                            \(m\) is the slope of the derivative in each segment. Segments whose slope differs strongly from that of a
+                            flow regime are treated as a separate flow regime.
                         </div>
                     </div>
 
@@ -200,7 +182,7 @@
                     <h2>Additional parameters</h2>
 
                     <div class="slider-group" id="pContainer">
-                        <label for="p"><span>\(p\) V-size (block) <button type="button" class="info-btn" data-info="p" aria-label="About the V-size">i</button></span><output id="p-val" class="slider-value">4</output></label>
+                        <label for="p"><span>\(p\) Block size <button type="button" class="info-btn" data-info="p" aria-label="About the block size">i</button></span><output id="p-val" class="slider-value">4</output></label>
                         <input type="range" id="p" min="1" max="10" value="4" step="1">
                         <div class="info-pop tex2jax_ignore" id="info-p">
                             A block of \(p\) consecutive segments is flagged when it contains a pair with \(m_j&gt;0\) followed by \(m_{j+1}&lt;0\).
@@ -246,7 +228,7 @@
 
             <div class="rail-footer">
                 <label class="toggle">
-                    <input type="checkbox" id="autoUpdate" checked>
+                    <input type="checkbox" id="autoUpdate">
                     <span class="toggle-track" aria-hidden="true"></span>
                     <span>Update as I move sliders</span>
                 </label>
@@ -267,7 +249,7 @@
                 <button class="tab active" role="tab" aria-selected="true" data-tab="preview">Preview</button>
                 <button class="tab" role="tab" data-tab="results" aria-disabled="true" data-reason="Run clustering first.">Results</button>
                 <button class="tab" role="tab" data-tab="segmentation" aria-disabled="true" data-reason="Run clustering first.">Segmentation</button>
-                <button class="tab" role="tab" data-tab="elbow" aria-disabled="true" data-reason="Available for the semi-automated method only.">Choosing k</button>
+                <button class="tab" role="tab" data-tab="elbow" hidden>k optimisation</button>
                 <button class="tab" role="tab" data-tab="compare" aria-disabled="true" data-reason="Run clustering first.">Compare</button>
                 <span class="tab-reason" id="tabReason" aria-live="polite"></span>
             </div>
@@ -292,12 +274,10 @@
                     <div class="results-main">
                         <div id="resultsPlot" class="plot"></div>
                     </div>
-                    <aside class="results-side" aria-label="Physics checks">
-                        <h3>Physics checks</h3>
+                    <aside class="results-side" aria-label="MTR checks">
+                        <h3>MTR checks</h3>
                         <div class="check-controls">
-                            <label for="plateauRegime">Plateau regime</label>
-                            <select id="plateauRegime"></select>
-                            <label for="plateauTol">Tolerance |m| ≤</label>
+                            <label for="plateauTol">Upper limit of |m| for each segment</label>
                             <input type="number" id="plateauTol" value="0.05" min="0" max="1" step="0.01">
                         </div>
                         <ul class="checks" id="checksList"></ul>

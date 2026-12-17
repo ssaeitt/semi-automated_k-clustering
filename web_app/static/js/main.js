@@ -18,7 +18,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const INK = '#1c2733';
     const MUTED = '#7a8591';
     const GRID = '#edf0f3';
-    const CENTER_TOL = 0.02;      // centre offset allowed, as a fraction of the ln Δp' range
     const HISTORY_KEY = 'fri_run_history_v1';
     const HISTORY_MAX = 300;
     const PLOT_CONFIG = { responsive: true, displaylogo: false };
@@ -52,7 +51,7 @@ document.addEventListener('DOMContentLoaded', function () {
         sheetRow: $('sheetRow'), sheetName: $('sheetName'), uploadBtn: $('uploadBtn'),
         uploadReport: $('uploadReport'), previewType: $('previewType'),
         method: $('clusteringMethod'), runBtn: $('updatePlot'), runHint: $('runHint'),
-        plateauRegime: $('plateauRegime'), plateauTol: $('plateauTol'),
+        plateauTol: $('plateauTol'),
     };
     const sliders = {
         nClusters: { el: $('nClusters'), out: $('n-clusters-val'), digits: 0 },
@@ -63,7 +62,6 @@ document.addEventListener('DOMContentLoaded', function () {
         gammaBlock: { el: $('gammaBlock'), out: $('gamma-val'), digits: 2 },
         p: { el: $('p'), out: $('p-val'), digits: 0 },
         thresholdElbow: { el: $('thresholdElbow'), out: $('t-elbow-val'), digits: 2 },
-        tau: { el: $('tau'), out: $('tau-val'), digits: 3 },
         delta: { el: $('delta'), out: $('delta-val'), digits: 2 },
         threshold: { el: $('threshold'), out: $('thr-val'), digits: 2 },
     };
@@ -223,20 +221,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const e = p.early_time_index;
         return e === 'auto' || (e !== undefined && e !== null && e !== '' && Number(e) >= 0);
     }
-    function currentKRule() {
-        const r = document.querySelector('input[name="kRule"]:checked');
-        return r ? r.value : 'elbow';
-    }
-
     function handleMethodChange() {
         const isSemi = el.method.value === 'semi_automated';
         const medoids = currentBackbone() === 'kmedoids';
         $('nClustersContainer').hidden = isSemi;
         $('backbone-ui').hidden = !isSemi;
-        const rule = currentKRule();
         $('kRuleSection').hidden = !isSemi;
-        $('elbowThresholdContainer').hidden = rule !== 'elbow';
-        $('tauContainer').hidden = rule !== 'marginal_gain';
         $('gammaContainer').hidden = !medoids;
         $('additionalParamsBox').hidden = !medoids;   // V-size, storage-block reach, Advanced
         $('kmeansNote').hidden = medoids;
@@ -247,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     el.method.addEventListener('change', () => { handleMethodChange(); scheduleRun(); });
-    document.querySelectorAll('input[name="backboneMethod"], input[name="kRule"], #joinRise, #thinData').forEach(r => r.addEventListener('change', () => { handleMethodChange(); scheduleRun(); }));
+    document.querySelectorAll('input[name="backboneMethod"], #joinRise, #thinData').forEach(r => r.addEventListener('change', () => { handleMethodChange(); scheduleRun(); }));
     handleMethodChange();
 
     function collectParams() {
@@ -264,14 +254,10 @@ document.addEventListener('DOMContentLoaded', function () {
             delta: v('delta'),
             threshold: v('threshold'),
             threshold_elbow: v('thresholdElbow'),
-            tau: v('tau'),
             early_time_index: earlyParam(),
             thin: $('thinData').checked ? 'curve' : 'off',
         };
-        if (params.method === 'semi_automated') {
-            params.backbone_method = currentBackbone();
-            params.k_rule = currentKRule();
-        }
+        if (params.method === 'semi_automated') params.backbone_method = currentBackbone();
         return params;
     }
 
@@ -279,10 +265,6 @@ document.addEventListener('DOMContentLoaded', function () {
         el.method.value = p.method;
         if (p.backbone_method) {
             const r = document.querySelector(`input[name="backboneMethod"][value="${p.backbone_method}"]`);
-            if (r) r.checked = true;
-        }
-        if (p.k_rule) {
-            const r = document.querySelector(`input[name="kRule"][value="${p.k_rule}"]`);
             if (r) r.checked = true;
         }
         const moved = [];
@@ -296,7 +278,6 @@ document.addEventListener('DOMContentLoaded', function () {
         set('lambdaE', p.lambda_e); set('lambdaP', p.lambda_p); set('beta', p.beta);
         set('gammaBlock', p.gamma_block); set('p', p.p); set('delta', p.delta);
         set('threshold', p.threshold); set('thresholdElbow', p.threshold_elbow);
-        set('tau', p.tau);
         $('joinRise').checked = riseJoined(p);
         $('thinData').checked = p.thin === 'curve';
         handleMethodChange();
@@ -407,12 +388,15 @@ document.addEventListener('DOMContentLoaded', function () {
             state.data = Object.assign({ name: res.name }, res.data);
             showUploadReport(res);
             el.runBtn.disabled = false;
-            el.runHint.textContent = $('autoUpdate').checked ? 'Results update after each change.' : 'Press Run clustering after changing settings.';
+            // Each new file starts with automatic updates off, so students see the Preview
+            // first and choose when to run the clustering.
+            $('autoUpdate').checked = false;
+            clearTimeout(state.autoTimer);
+            el.runHint.textContent = 'Press Run clustering after changing settings.';
             sliders.windowSize.el.max = Math.max(2, Math.min(21, Math.floor(res.report.rows_used / 2)));
             invalidate(['preview']);
             activateTab('preview');
             showNotification(`Loaded ${res.name}`, 'success');
-            scheduleRun(0);
         } catch (err) {
             showReport(err.message);
 
@@ -529,9 +513,9 @@ document.addEventListener('DOMContentLoaded', function () {
             // With thinning on, the server returns the points it kept; plots and checks use those.
             const used = res.data_used ? Object.assign({ name }, res.data_used) : state.data;
             state.current = { id: state.runCounter, res, data: used, params, dataset: name, time: new Date() };
-            populatePlateauSelect();
             ['results', 'segmentation', 'compare'].forEach(n => setTabEnabled(n, true));
-            setTabEnabled('elbow', !!res.elbow, 'Available for the semi-automated method only.');
+            // The k optimisation tab follows the result on screen, not the dropdown.
+            document.querySelector('.tab[data-tab="elbow"]').hidden = !res.elbow;
             addHistoryEntry(state.current, auto);
             invalidate(['results', 'segmentation', 'elbow', 'compare']);
             if (state.activeTab === 'preview' || (state.activeTab === 'elbow' && !res.elbow)) activateTab('results');
@@ -585,8 +569,7 @@ document.addEventListener('DOMContentLoaded', function () {
             wins.filter(w => w.cluster === c).forEach(w => {
                 for (let i = w.start; i < w.end; i++) { xs.push(t[i]); ys.push(d.dp_dlndt[i]); }
             });
-            const reg = res.regimes[c];
-            traces.push({ x: xs, y: ys, type: 'scatter', mode: 'markers', name: `${regimeName(c)}  (m = ${fmt(reg.slope_fit, 2)})`,
+            traces.push({ x: xs, y: ys, type: 'scatter', mode: 'markers', name: regimeName(c),
                 marker: { color: color(c), symbol: symbol(c), size: opts.markerSize || 8, line: { color: '#ffffff', width: 1 } },
                 hovertemplate: `${regimeName(c)}<br>Δt = %{x:.4g}<br>Δp′ = %{y:.4g}<extra></extra>` });
         }
@@ -621,12 +604,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function ruleLabel(p) {
-        return p.k_rule === 'marginal_gain' ? `marginal gain τ = ${Number(p.tau).toFixed(3)}` : `elbow m_ratio = ${Number(p.threshold_elbow).toFixed(2)}`;
+        return `m_ratio = ${Number(p.threshold_elbow).toFixed(2)}`;
     }
     function methodLabel(run) {
         const p = run.params;
         let m = METHOD_LABEL[p.method];
-        if (p.method === 'semi_automated') m += ` (${METHOD_LABEL[p.backbone_method]} backbone, ${ruleLabel(p)})`;
+        if (p.method === 'semi_automated') m += ` (${METHOD_LABEL[p.backbone_method]}, ${ruleLabel(p)})`;
         return m;
     }
 
@@ -660,68 +643,58 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderRegimeTable(run) {
         const head = '<tr><th>Regime</th><th>Δt from</th><th>Δt to</th><th>Segments</th><th>Points</th>'
-            + '<th title="Straight-line fit of ln Δp′ against ln Δt over the whole regime">Slope m</th>'
+            + '<th title="Average of the slopes of the regime\'s segments">Average slope m</th>'
             + '<th title="Smallest and largest segment slope in the regime">Segment m range</th>'
             + '<th title="Number of separate time intervals; 1 means continuous">Intervals</th><th>Median Δp′</th></tr>';
         const rows = run.res.regimes.map(r => `<tr>
             <td><span class="swatch" style="background:${color(r.cluster)}"></span>${regimeName(r.cluster)}</td>
             <td>${fmtT(r.t_start)}</td><td>${fmtT(r.t_end)}</td>
             <td>${r.n_windows}</td><td>${r.n_points}</td>
-            <td>${fmt(r.slope_fit, 3)}</td>
+            <td>${fmt(r.slope_mean, 3)}</td>
             <td>${fmt(r.slope_min, 2)} … ${fmt(r.slope_max, 2)}</td>
             <td>${r.runs}</td><td>${fmt(r.dpd_median, 3)}</td></tr>`).join('');
         $('regimeTable').innerHTML = `<thead>${head}</thead><tbody>${rows}</tbody>`;
     }
 
-    // Default plateau regime for the physics checks: the regime at the first derivative
-    // minimum after the wellbore-storage hump (segment slopes: first + then -, then the
-    // next - then +), which is where IARF sits. The slope of one line fitted through a
-    // whole regime is not used: the WBS hump rises and falls, so that fit is near zero
-    // and the hump would be taken for the plateau. If no hump-then-trough is found
-    // (e.g. no storage hump), fall back to the regime of the segment with the smallest |m|.
-    function plateauRegime(res) {
+    // The MTR (radial-flow plateau) is found automatically; the user does not pick it.
+    // Candidates are regimes that lie wholly after the wellbore-storage hump (the first
+    // segment pair with slope + then -), because a regime holding the hump can average
+    // near zero while rising and falling. Among them, the MTR is the earliest regime with
+    // at least two segments whose average segment slope is within the limit. Taking the
+    // earliest avoids the second flat stretch that a wedge gives at late time. If no
+    // regime qualifies, the candidate whose average slope is closest to zero is shown,
+    // marked as outside the limit.
+    function findMTR(res, tol) {
         const w = res.windows, s = w.map(x => x.slope), n = s.length;
         let hump = -1;
-        for (let j = 0; j < n - 1; j++) { if (s[j] > 0 && s[j + 1] < 0) { hump = j; break; } }
-        if (hump >= 0) {
-            for (let k = hump + 1; k < n - 1; k++) {
-                if (s[k] < 0 && s[k + 1] >= 0) {
-                    const pick = Math.abs(s[k]) <= Math.abs(s[k + 1]) ? k : k + 1;
-                    return { cluster: w[pick].cluster, how: 'derivative minimum' };
-                }
-            }
+        for (let j = 0; j < n - 1; j++) { if (s[j] > 0 && s[j + 1] < 0) { hump = j + 1; break; } }
+        const first = {};
+        w.forEach((x, i) => { if (!(x.cluster in first)) first[x.cluster] = i; });
+        let cands = res.regimes.filter(r => w.every((x, i) => x.cluster !== r.cluster || i > hump));
+        if (!cands.length) cands = res.regimes.slice();
+        cands.sort((a, b) => first[a.cluster] - first[b.cluster]);
+        const ok = cands.find(r => r.n_windows >= 2 && Math.abs(r.slope_mean) <= tol);
+        let reg = ok, within = !!ok;
+        if (!reg) {
+            reg = cands[0];
+            cands.forEach(r => { if (Math.abs(r.slope_mean) < Math.abs(reg.slope_mean)) reg = r; });
         }
-        let best = 0;
-        s.forEach((v, i) => { if (Math.abs(v) < Math.abs(s[best])) best = i; });
-        return { cluster: w[best].cluster, how: 'flattest segment' };
-    }
-    function defaultPlateau(res) { return plateauRegime(res).cluster; }
-
-    function populatePlateauSelect() {
-        const res = state.current.res;
-        const guess = plateauRegime(res);
-        el.plateauRegime.innerHTML = res.regimes.map(r =>
-            `<option value="${r.cluster}">${regimeName(r.cluster)}${r.cluster === guess.cluster ? ` (${guess.how})` : ''}</option>`).join('');
-        el.plateauRegime.value = String(guess.cluster);
+        const segs = w.filter(x => x.cluster === reg.cluster);
+        return {
+            regime: reg.cluster, slope: reg.slope_mean, found: within,
+            segWithin: segs.filter(x => Math.abs(x.slope) <= tol).length, segTotal: segs.length, tol,
+        };
     }
 
     // Pure check computation, also used for history rows and comparison.
-    function computeChecks(res, plateauIdx, tol) {
-        const reg = res.regimes[plateauIdx];
-        const wins = res.windows.filter(w => w.cluster === plateauIdx);
-        const within = wins.filter(w => Math.abs(w.slope) <= tol).length;
-        const plateau = {
-            pass: within === wins.length,
-            regime: plateauIdx, slope: reg.slope_fit, within, total: wins.length, tol,
-        };
+    function computeChecks(res, tol) {
+        const mtr = findMTR(res, tol);
         const split = res.regimes.filter(r => r.runs > 1);
         const contiguity = { pass: split.length === 0, split: split.map(r => [r.cluster, r.runs]),
             fragments: res.regimes.reduce((s, r) => s + r.runs, 0) - res.regimes.length };
-        let worst = res.centers[0];
-        res.centers.forEach(c => { if (c.offset_frac > worst.offset_frac) worst = c; });
-        const centers = { pass: worst.offset_frac <= CENTER_TOL, worst: worst.cluster, offset: worst.offset_frac, kind: res.center_kind };
-        return { plateau, contiguity, centers };
+        return { mtr, contiguity };
     }
+    function currentTol() { return Math.max(0, Number(el.plateauTol.value) || 0); }
 
     function checkItem(pass, title, detail) {
         return `<li><span class="badge ${pass ? 'pass' : 'fail'}"><i class="fas fa-${pass ? 'check' : 'xmark'}" aria-hidden="true"></i>${pass ? 'Pass' : 'Fail'}</span>
@@ -731,28 +704,22 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderChecks() {
         const run = state.current;
         if (!run) return;
-        const tol = Math.max(0, Number(el.plateauTol.value) || 0);
-        const ck = computeChecks(run.res, Number(el.plateauRegime.value), tol);
-        const p = ck.plateau, c = ck.contiguity, z = ck.centers;
+        const tol = currentTol();
+        const ck = computeChecks(run.res, tol);
+        const m = ck.mtr, c = ck.contiguity;
         const items = [];
-        items.push(checkItem(p.pass,
-            `Plateau: every segment of ${regimeName(p.regime)} has |m| ≤ ${fmt(tol, 2)}`,
-            `${p.within} of ${p.total} segments within tolerance; regime slope m = ${fmt(p.slope, 3)}.`));
+        // The MTR line is information only, not a pass or fail.
+        items.push(`<li class="info-check"><span class="badge note">MTR</span>
+            <span>${m.found ? `${regimeName(m.regime)} is the MTR` : `No regime has an average slope within |m| ≤ ${fmt(tol, 2)}; ${regimeName(m.regime)} is the closest to flat`}
+            <span class="detail">${m.segWithin} of ${m.segTotal} segments with |m| ≤ ${fmt(tol, 2)}; average regime slope m = ${fmt(m.slope, 3)}.</span></span></li>`);
         items.push(checkItem(c.pass,
             'Contiguity: each regime is one continuous time interval',
             c.pass ? 'No regime is split.' :
                 c.split.map(([r, n]) => `${regimeName(r)} is split into ${n} intervals`).join('; ') + '.'));
-        items.push(checkItem(z.pass,
-            `Centres on the curve: every ${z.kind} within ${(CENTER_TOL * 100).toFixed(0)}% of the ln Δp′ range`,
-            `Largest offset: ${regimeName(z.worst)}, ${(100 * z.offset).toFixed(1)}%.`
-            + (z.kind === 'centroid' ? ' K-Means centroids are averages, so they can lie off the measured curve.' : ' Medoids are real segments, so they sit on the data.')));
-        const left = run.data.lndt.length - run.res.leftover_start;
         const th = run.res.thin;
         if (th && th.mode !== 'off') items.push(`<li><span class="badge note">Note</span><span>Thinned by curve shape: ${th.n_used} of ${th.n_in} points used.</span></li>`);
-        if (left > 0) items.push(`<li><span class="badge note">Note</span><span>${left} point(s) at late time were not clustered because ${run.data.lndt.length} is not a multiple of w = ${run.params.window_size}.</span></li>`);
         $('checksList').innerHTML = items.join('');
     }
-    el.plateauRegime.addEventListener('change', renderChecks);
     el.plateauTol.addEventListener('input', renderChecks);
 
     // ------------------------------------------------------------------
@@ -814,92 +781,59 @@ document.addEventListener('DOMContentLoaded', function () {
         const run = state.current;
         if (!run || !run.res.elbow) return;
         const e = run.res.elbow;
-        const gainRule = e.rule === 'marginal_gain';
         const kOpt = e.k_opt;
         const iOpt = e.k_values.indexOf(kOpt);
         const kMax = e.k_values[e.k_values.length - 1];
+        const ratioK = [], ratioV = [];
+        e.ratios.forEach((r, i) => { if (r !== null) { ratioK.push(e.k_values[i]); ratioV.push(r); } });
         const traces = [
-            { x: e.k_values, y: e.scores, type: 'scatter', mode: 'lines+markers', name: 'Distortion J(k)',
+            { x: e.k_values, y: e.scores, type: 'scatter', mode: 'lines+markers', name: 'Total cost J(k)',
               line: { color: '#2a78d6', width: 2 }, marker: { size: 8, symbol: 'square' },
               hovertemplate: 'k = %{x}<br>J = %{y:.4g}<extra></extra>', xaxis: 'x', yaxis: 'y' },
             { x: [kOpt], y: [e.scores[iOpt]], type: 'scatter', mode: 'markers', name: `chosen k = ${kOpt}`,
               marker: { size: 16, color: 'rgba(0,0,0,0)', line: { color: INK, width: 2.5 } },
               hoverinfo: 'skip', xaxis: 'x', yaxis: 'y' },
+            { x: ratioK, y: ratioV, type: 'scatter', mode: 'lines+markers+text', name: 'slope ratio rₖ',
+              text: ratioV.map(v => v.toFixed(2)), textposition: 'top center', textfont: { size: 10, color: INK },
+              line: { color: '#eb6834', width: 2 }, marker: { size: 8 },
+              hovertemplate: 'k = %{x}<br>rₖ = %{y:.3f}<extra></extra>', xaxis: 'x2', yaxis: 'y2' },
         ];
-        let lowerTitle, lowerRange, cut, cutLabel;
-        if (gainRule) {
-            // Bars: share of J(1) removed by the k-th cluster; the chosen k is dark.
-            const ks = e.k_values.slice(1), gs = e.gains.slice(1);
-            traces.push({ x: ks, y: gs, type: 'bar', name: 'gain gₖ', xaxis: 'x2', yaxis: 'y2',
-                marker: { color: ks.map(k => (k === kOpt ? INK : (gs[ks.indexOf(k)] >= e.tau ? '#8d99a6' : '#d5dbe1'))) },
-                text: gs.map(g => g.toFixed(3)), textposition: 'outside', textfont: { size: 10, color: INK }, cliponaxis: false,
-                hovertemplate: 'k = %{x}<br>gₖ = %{y:.4f} of J(1)<extra></extra>' });
-            lowerTitle = 'gₖ = (Jₖ₋₁ − Jₖ) / J₁';
-            lowerRange = [0, 1.18 * Math.max(e.tau, ...gs, 0.01)];
-            cut = e.tau; cutLabel = `τ = ${e.tau.toFixed(3)}`;
-        } else {
-            const ratioK = [], ratioV = [];
-            e.ratios.forEach((r, i) => { if (r !== null) { ratioK.push(e.k_values[i]); ratioV.push(r); } });
-            traces.push({ x: ratioK, y: ratioV, type: 'scatter', mode: 'lines+markers+text', name: 'slope ratio rₖ',
-                text: ratioV.map(v => v.toFixed(2)), textposition: 'top center', textfont: { size: 10, color: INK },
-                line: { color: '#eb6834', width: 2 }, marker: { size: 8 },
-                hovertemplate: 'k = %{x}<br>rₖ = %{y:.3f}<extra></extra>', xaxis: 'x2', yaxis: 'y2' });
-            lowerTitle = 'rₖ = |ΔJₖ₊₁| / |ΔJₖ|';
-            lowerRange = [0, 1.2 * Math.max(e.threshold, ...ratioV, 0.01)];
-            cut = e.threshold; cutLabel = `m_ratio = ${e.threshold.toFixed(2)}`;
-            if (e.elbow_trigger_k !== null && e.elbow_trigger_k !== undefined) {
-                const it = e.k_values.indexOf(e.elbow_trigger_k);
-                traces.push({ x: [e.elbow_trigger_k], y: [e.ratios[it]], type: 'scatter', mode: 'markers',
-                    name: `first rₖ ≥ m_ratio (k = ${e.elbow_trigger_k})`,
-                    marker: { size: 16, color: 'rgba(0,0,0,0)', line: { color: INK, width: 2.5 } },
-                    hoverinfo: 'skip', xaxis: 'x2', yaxis: 'y2' });
-            }
+        if (e.elbow_trigger_k !== null && e.elbow_trigger_k !== undefined) {
+            const it = e.k_values.indexOf(e.elbow_trigger_k);
+            traces.push({ x: [e.elbow_trigger_k], y: [e.ratios[it]], type: 'scatter', mode: 'markers',
+                name: `first rₖ ≥ m_ratio (k = ${e.elbow_trigger_k})`,
+                marker: { size: 16, color: 'rgba(0,0,0,0)', line: { color: INK, width: 2.5 } },
+                hoverinfo: 'skip', xaxis: 'x2', yaxis: 'y2' });
         }
         const shapes = [
-            { type: 'line', xref: 'x2', yref: 'y2', x0: e.k_values[0] - 0.5, x1: kMax + 0.5, y0: cut, y1: cut,
+            { type: 'line', xref: 'x2', yref: 'y2', x0: e.k_values[0] - 0.5, x1: kMax + 0.5, y0: e.threshold, y1: e.threshold,
               line: { color: '#d03b3b', width: 1.5, dash: 'dash' } },
             { type: 'line', xref: 'x', yref: 'paper', x0: kOpt, x1: kOpt, y0: 0, y1: 1, line: { color: '#9a9a9a', width: 1, dash: 'dot' } },
         ];
         const annotations = [
-            { xref: 'x2', yref: 'y2', x: kMax + 0.5, y: cut, xanchor: 'right', yanchor: 'bottom',
-              text: cutLabel, showarrow: false, font: { size: 11, color: '#d03b3b' } },
+            { xref: 'x2', yref: 'y2', x: kMax + 0.5, y: e.threshold, xanchor: 'right', yanchor: 'bottom',
+              text: `m_ratio = ${e.threshold.toFixed(2)}`, showarrow: false, font: { size: 11, color: '#d03b3b' } },
         ];
-        const ruleName = gainRule ? 'Marginal-gain rule' : 'Slope-ratio elbow';
         const layout = baseLayout({
-            title: { text: `${ruleName} (${METHOD_LABEL[run.res.backbone]} backbone)` },
+            title: { text: `Number of clusters optimisation, slope-ratio rule (${METHOD_LABEL[run.res.backbone]})` },
             xaxis: axis('', 'linear', { dtick: 1, matches: 'x2', anchor: 'y', range: [0.5, kMax + 0.5] }),
-            yaxis: axis('distortion J(k)', 'linear', { domain: [0.52, 1] }),
+            yaxis: axis('total cost function J(k)', 'linear', { domain: [0.52, 1] }),
             xaxis2: axis('number of clusters k', 'linear', { dtick: 1, anchor: 'y2', range: [0.5, kMax + 0.5] }),
-            yaxis2: axis(lowerTitle, 'linear', { domain: [0, 0.4], anchor: 'x2', range: lowerRange }),
-            shapes, annotations, bargap: 0.35,
+            yaxis2: axis('rₖ = |ΔJₖ₊₁| / |ΔJₖ|', 'linear', { domain: [0, 0.4], anchor: 'x2', range: [0, 1.2 * Math.max(e.threshold, ...ratioV, 0.01)] }),
+            shapes, annotations,
         });
         draw('elbowPlot', traces, layout);
 
-        // Explain the choice, and what the other rule would have picked.
-        const elbowOther = !e.elbow_detected
-            ? `the slope-ratio elbow (m_ratio = ${e.threshold.toFixed(2)}) finds no elbow and would fall back to k = ${e.fallback_k}`
-            : `the slope-ratio elbow (m_ratio = ${e.threshold.toFixed(2)}) would choose k = ${e.elbow_k}`;
-        const gainOther = `the marginal-gain rule (τ = ${e.tau.toFixed(3)}) would choose k = ${e.gain_k}`;
         const banner = $('elbowBanner');
-        if (gainRule) {
-            if (e.detected) {
-                banner.className = 'banner show info';
-                banner.textContent = `k = ${kOpt} was chosen: it is the largest k whose added cluster still removes at least τ = ${e.tau.toFixed(3)} of J(1) `
-                    + `(g${sub(kOpt)} = ${e.gains[iOpt].toFixed(3)}). For comparison, ${elbowOther}.`;
-            } else {
-                banner.className = 'banner show warn';
-                banner.textContent = `No added cluster removes at least τ = ${e.tau.toFixed(3)} of J(1), so k = 1. Lower τ to allow more clusters.`;
-            }
-        } else if (e.detected) {
+        if (e.detected) {
             banner.className = 'banner show info';
             const kt = e.elbow_trigger_k, it = e.k_values.indexOf(kt);
             banner.textContent = `k = ${kOpt} was chosen: it is the k just before the first ratio that reaches m_ratio `
-                + `(r${sub(kt)} = ${e.ratios[it].toFixed(3)} ≥ ${e.threshold.toFixed(2)}; all earlier ratios are below it). `
-                + `For comparison, ${gainOther}.`;
+                + `(r${sub(kt)} = ${e.ratios[it].toFixed(3)} ≥ ${e.threshold.toFixed(2)}; all earlier ratios are below it).`;
         } else {
             banner.className = 'banner show warn';
             banner.textContent = `No ratio reached m_ratio = ${e.threshold.toFixed(2)}, so the app fell back to the default k = ${e.fallback_k}. `
-                + `This k was not detected from the data. For comparison, ${gainOther}.`;
+                + 'This k was not detected from the data.';
         }
     }
     function sub(n) { return String(n).split('').map(ch => '₀₁₂₃₄₅₆₇₈₉'[Number(ch)]).join(''); }
@@ -927,18 +861,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function runInfo(run) {
         const p = run.params;
-        const ck = computeChecks(run.res, defaultPlateau(run.res), Number(el.plateauTol.value) || 0.05);
+        const ck = computeChecks(run.res, currentTol());
         const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>';
-        const weights = `λE ${p.lambda_e}, λθ ${p.lambda_p}, λτ ${p.beta}` + (run.res.backbone === 'kmedoids'
-            ? `, λΛ ${p.gamma_block}, p ${p.p}` + (riseJoined(p) ? ', rise joined' : '') : '');
+        const weights = `λE = ${p.lambda_e}, λθ = ${p.lambda_p}, λτ = ${p.beta}` + (run.res.backbone === 'kmedoids'
+            ? `, λΛ = ${p.gamma_block}, p = ${p.p}` + (riseJoined(p) ? ', rise joined' : '') : '');
+        const m = ck.mtr;
         return `<dl>
             <dt>Data</dt><dd>${escapeHtml(run.dataset)}${run.params.thin === 'curve' ? ` (thinned, ${run.data.lndt.length} points)` : ''}</dd>
             <dt>Method</dt><dd>${escapeHtml(methodLabel(run))}</dd>
-            <dt>k, w</dt><dd>${run.res.k}${p.method === 'semi_automated' ? ` (${escapeHtml(ruleLabel(p))})` : ''}, ${p.window_size}</dd>
+            <dt>k, w</dt><dd>k = ${run.res.k}${p.method === 'semi_automated' ? ` (${escapeHtml(ruleLabel(p))})` : ''}, w = ${p.window_size}</dd>
             <dt>Weights</dt><dd>${weights}</dd>
-            <dt>Plateau</dt><dd>${mark(ck.plateau.pass)} ${regimeName(ck.plateau.regime)} m = ${fmt(ck.plateau.slope, 3)}</dd>
+            <dt>MTR</dt><dd class="muted">${regimeName(m.regime)}${m.found ? '' : ' (closest to flat)'}, average m = ${fmt(m.slope, 3)}, ${m.segWithin} of ${m.segTotal} segments within the limit</dd>
             <dt>Contiguous</dt><dd>${mark(ck.contiguity.pass)} ${ck.contiguity.fragments} extra interval(s)</dd>
-            <dt>Centres</dt><dd>${mark(ck.centers.pass)} max offset ${(100 * ck.centers.offset).toFixed(1)}%</dd>
         </dl>`;
     }
 
@@ -951,7 +885,7 @@ document.addEventListener('DOMContentLoaded', function () {
             $('comparePinnedInfo').innerHTML = runInfo(pin);
             note.textContent = pin === cur
                 ? 'The pinned run is the current run. Change data or parameters and run again to compare.'
-                : 'Plateau check uses each run\'s default plateau regime (the derivative minimum after the hump) and the tolerance set on the Results tab.';
+                : 'The MTR line uses the upper limit of |m| set on the Results tab.';
         } else {
             Plotly.purge('comparePinnedPlot');
             $('comparePinnedPlot').innerHTML = '<div class="empty-state" style="min-height:360px">Nothing pinned yet.</div>';
@@ -976,8 +910,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function addHistoryEntry(run, auto) {
         const res = run.res, p = run.params;
-        const tol = Number(el.plateauTol.value) || 0.05;
-        const ck = computeChecks(res, defaultPlateau(res), tol);
+        const tol = currentTol();
+        const ck = computeChecks(res, tol);
         const entry = {
             auto: !!auto,
             run: run.id,
@@ -988,14 +922,14 @@ document.addEventListener('DOMContentLoaded', function () {
             k: res.k,
             k_detected: res.elbow ? res.elbow.detected : null,
             params: p,
-            plateau_regime: regimeName(ck.plateau.regime),
-            plateau_slope: ck.plateau.slope,
-            plateau_tol: tol,
-            plateau_pass: ck.plateau.pass,
+            mtr_regime: regimeName(ck.mtr.regime),
+            mtr_found: ck.mtr.found,
+            mtr_mean_slope: ck.mtr.slope,
+            mtr_segments_within: ck.mtr.segWithin,
+            mtr_segments: ck.mtr.segTotal,
+            segment_slope_limit: tol,
             contiguous_pass: ck.contiguity.pass,
             extra_intervals: ck.contiguity.fragments,
-            centers_pass: ck.centers.pass,
-            max_center_offset_pct: Number((100 * ck.centers.offset).toFixed(2)),
         };
         // Automatic updates while a student is adjusting a slider count as one run.
         // Only consecutive changes to the same single setting are merged, so a
@@ -1016,6 +950,12 @@ document.addEventListener('DOMContentLoaded', function () {
         renderHistory();
     }
 
+    // Runs saved before the MTR checks existed keep their old plateau fields.
+    function mtrCell(r) {
+        if (r.mtr_regime) return `${r.mtr_regime}${r.mtr_found === false ? '?' : ''}, m = ${fmt(r.mtr_mean_slope, 3)}, ${r.mtr_segments_within}/${r.mtr_segments}`;
+        if (r.plateau_regime) return `${r.plateau_regime}, m = ${fmt(r.plateau_slope, 3)}`;
+        return '–';
+    }
     function renderHistory() {
         const table = $('historyTable');
         const h = state.history;
@@ -1023,8 +963,8 @@ document.addEventListener('DOMContentLoaded', function () {
         $('clearHistory').disabled = h.length === 0;
         if (!h.length) { table.innerHTML = '<tbody><tr><td class="left muted">No runs yet.</td></tr></tbody>'; return; }
         const head = `<tr><th>#</th><th class="left">Time</th><th class="left">Data</th><th class="left">Method</th><th>k</th><th>w</th>
-            <th>λE</th><th>λθ</th><th>λτ</th><th>λΛ</th><th>p</th><th>Rise joined</th><th class="left">k rule</th><th>δ</th><th>m₀</th>
-            <th>Plateau m</th><th>Contiguous</th><th>Centres</th><th></th></tr>`;
+            <th>λE</th><th>λθ</th><th>λτ</th><th>λΛ</th><th>p</th><th>Rise joined</th><th>m_ratio</th><th>δ</th><th>m₀</th>
+            <th class="left">MTR</th><th>Contiguous</th><th></th></tr>`;
         const tick = ok => ok ? '✓' : '✗';
         const rows = h.slice().reverse().map((r, i) => {
             const p = r.params, med = r.backbone === 'kmedoids', semi = r.method === 'semi_automated';
@@ -1033,14 +973,13 @@ document.addEventListener('DOMContentLoaded', function () {
             return `<tr>
                 <td>${r.run}</td><td class="left">${new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                 <td class="left">${escapeHtml(r.dataset)}${p.thin === 'curve' ? ' · thinned' : ''}</td><td class="left">${escapeHtml(method)}</td>
-                <td title="${r.k_detected === false ? (p.k_rule === 'marginal_gain' ? 'k = 1: no cluster reached τ' : 'fallback k: no elbow detected') : ''}">${k}</td><td>${p.window_size}</td>
+                <td title="${r.k_detected === false ? 'fallback k: no elbow detected' : ''}">${k}</td><td>${p.window_size}</td>
                 <td>${p.lambda_e}</td><td>${p.lambda_p}</td><td>${p.beta}</td>
                 <td>${med ? p.gamma_block : '–'}</td><td>${med ? p.p : '–'}</td><td>${med ? (riseJoined(p) ? 'on' : 'off') : '–'}</td>
-                <td class="left">${semi ? escapeHtml(ruleLabel(p)) : '–'}</td>
+                <td>${semi && p.k_rule !== 'marginal_gain' ? p.threshold_elbow : '–'}</td>
                 <td>${med ? p.delta : '–'}</td><td>${med ? p.threshold : '–'}</td>
-                <td class="${r.plateau_pass ? 'ok' : 'bad'}" title="${r.plateau_regime}, tolerance ${r.plateau_tol}">${tick(r.plateau_pass)} ${fmt(r.plateau_slope, 3)}</td>
+                <td class="left muted">${mtrCell(r)}</td>
                 <td class="${r.contiguous_pass ? 'ok' : 'bad'}">${tick(r.contiguous_pass)}${r.contiguous_pass ? '' : ' +' + r.extra_intervals}</td>
-                <td class="${r.centers_pass ? 'ok' : 'bad'}">${tick(r.centers_pass)} ${r.max_center_offset_pct}%</td>
                 <td><button class="link-btn" data-restore="${h.length - 1 - i}">Restore</button></td></tr>`;
         }).join('');
         table.innerHTML = `<thead>${head}</thead><tbody>${rows}</tbody>`;
@@ -1063,6 +1002,9 @@ document.addEventListener('DOMContentLoaded', function () {
     $('clearHistory').addEventListener('click', () => {
         if (!window.confirm('Delete all recorded runs from this browser?')) return;
         state.history = [];
+        state.runCounter = 0;          // numbering starts again at 1
+        state.pinned = null;           // a pinned run would keep its old number
+        if (state.current) state.dirty.add('compare');
         saveHistory();
         renderHistory();
     });
@@ -1070,9 +1012,9 @@ document.addEventListener('DOMContentLoaded', function () {
     $('exportHistory').addEventListener('click', () => {
         const cols = ['run', 'time', 'dataset', 'thinning', 'method', 'backbone', 'k', 'k_detected',
             'window_size', 'n_clusters_requested', 'lambda_e', 'lambda_theta', 'lambda_tau', 'lambda_Lambda', 'p_vsize',
-            'rise_joined', 'k_rule', 'm_ratio', 'tau', 'delta', 'm0_near_zero_slope',
-            'plateau_regime', 'plateau_slope', 'plateau_tol', 'plateau_pass',
-            'contiguous_pass', 'extra_intervals', 'centers_pass', 'max_center_offset_pct'];
+            'rise_joined', 'm_ratio', 'delta', 'm0_near_zero_slope',
+            'mtr_regime', 'mtr_within_limit', 'mtr_average_slope', 'mtr_segments_within', 'mtr_segments', 'segment_slope_limit',
+            'contiguous_pass', 'extra_intervals'];
         const med = r => r.backbone === 'kmedoids';
         const semi = r => r.method === 'semi_automated';
         const rows = state.history.map(r => {
@@ -1081,12 +1023,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 p.window_size, semi(r) ? '' : p.n_clusters, p.lambda_e, p.lambda_p, p.beta,
                 med(r) ? p.gamma_block : '', med(r) ? p.p : '',
                 med(r) ? (riseJoined(p) ? 'on' : 'off') : '',
-                semi(r) ? (p.k_rule || 'elbow') : '',
                 semi(r) && p.k_rule !== 'marginal_gain' ? p.threshold_elbow : '',
-                semi(r) && p.k_rule === 'marginal_gain' ? p.tau : '',
                 med(r) ? p.delta : '', med(r) ? p.threshold : '',
-                r.plateau_regime, r.plateau_slope, r.plateau_tol, r.plateau_pass,
-                r.contiguous_pass, r.extra_intervals, r.centers_pass, r.max_center_offset_pct];
+                r.mtr_regime || r.plateau_regime || '', r.mtr_found === undefined ? '' : r.mtr_found,
+                r.mtr_regime ? r.mtr_mean_slope : (r.plateau_slope ?? ''),
+                r.mtr_segments_within ?? '', r.mtr_segments ?? '', r.segment_slope_limit ?? r.plateau_tol ?? '',
+                r.contiguous_pass, r.extra_intervals];
         });
         const csvCell = v => {
             const s = String(v === null || v === undefined ? '' : v);

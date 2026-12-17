@@ -191,17 +191,6 @@ def thin_by_curve(lndt, ln_dpd, step=THIN_STEP, bend_weight=THIN_BEND_WEIGHT):
     return np.array(sorted({int(np.abs(s - t).argmin()) for t in targets}))
 
 
-def marginal_gain_k(scores, tau):
-    """Largest k whose added cluster still removes at least tau of the total cost J(1).
-
-    scores[k-1] = J(k) for k = 1..K. Returns (k_opt, gains) with gains[k] for k = 2..K.
-    """
-    j1 = scores[0]
-    gains = {k: ((scores[k - 2] - scores[k - 1]) / j1 if j1 > 0 else 0.0) for k in range(2, len(scores) + 1)}
-    ks = [k for k, g in gains.items() if g >= tau]
-    return (max(ks) if ks else 1), gains
-
-
 def dissimilarity_terms(windows, le, lp, b, gb, delta, threshold):
     """Vectorised version of the composite K-Medoids dissimilarity.
 
@@ -348,10 +337,6 @@ def cluster():
         delta = float(params.get('delta', 0.1))
         threshold = float(params.get('threshold', 0.1))
         threshold_elbow = float(params.get('threshold_elbow', 0.75))
-        k_rule = params.get('k_rule', 'elbow')          # 'elbow' (slope ratio) or 'marginal_gain'
-        if k_rule not in ('elbow', 'marginal_gain'):
-            raise DataError(f"Unknown k selection rule '{k_rule}'.")
-        tau = float(params.get('tau', 0.04))
         early = params.get('early_time_index', None)     # None, '' or a negative value = off; 'auto'
         if early != 'auto':
             early = None if early in (None, '') or int(early) < 0 else int(early)
@@ -391,7 +376,6 @@ def cluster():
         if method == 'semi_automated':
             k_values = list(range(1, min(10, n_w) + 1))
             scores = [float(fit_model(backbone, k, dist_mat, feats).inertia_) for k in k_values]
-            # Slope ratios are reported for both rules so they can be compared.
             ratios = [None] * len(k_values)
             # Slope-ratio elbow: r_k = |J(k+1) - J(k)| / |J(k) - J(k-1)| compares the next drop with
             # the previous one. As r_k climbs towards 1 the two drops become equal, so the cost curve
@@ -406,18 +390,13 @@ def cluster():
                     ratios[i] = abs(m2) / abs(m1)
                     if not elbow_detected and ratios[i] >= threshold_elbow:
                         elbow_k, elbow_detected, elbow_trigger_k = k_values[i - 1], True, k_values[i]
-            gain_k, gains = marginal_gain_k(scores, tau)
-            if k_rule == 'marginal_gain':
-                k_opt, detected = gain_k, gain_k > 1
-            else:
-                k_opt, detected = elbow_k, elbow_detected
+            k_opt, detected = elbow_k, elbow_detected
             k = k_opt
-            elbow = {'rule': k_rule, 'k_values': k_values, 'scores': scores,
+            elbow = {'k_values': k_values, 'scores': scores,
                      'ratios': ratios, 'threshold': threshold_elbow,
-                     'gains': [None] + [float(gains[kk]) for kk in k_values[1:]], 'tau': tau,
                      'k_opt': int(k_opt), 'detected': detected, 'fallback_k': int(fallback_k),
                      'elbow_k': int(elbow_k), 'elbow_detected': bool(elbow_detected),
-                     'elbow_trigger_k': elbow_trigger_k, 'gain_k': int(gain_k)}
+                     'elbow_trigger_k': elbow_trigger_k}
         else:
             k = int(params.get('n_clusters', 3))
             if k < 1 or k > n_w:
@@ -461,7 +440,6 @@ def cluster():
         for c in range(n_clusters):
             members = [w for w, l in zip(windows, labels) if l == c]
             pts = np.vstack([w['data_real'] for w in members])
-            fit = np.polyfit(pts[:, 0], pts[:, 1], 1)[0] if np.ptp(pts[:, 0]) > 0 else 0.0
             ws = [w['slope'] for w in members]
             idxs = np.concatenate([np.arange(w['start'], w['end']) for w in members])
             regimes.append({
@@ -470,7 +448,7 @@ def cluster():
                 'n_points': int(len(idxs)),
                 't_start': float(np.exp(pts[:, 0].min())),
                 't_end': float(np.exp(pts[:, 0].max())),
-                'slope_fit': r(fit),
+                'slope_mean': r(np.mean(ws)),          # average of the regime's segment slopes
                 'slope_min': r(min(ws)),
                 'slope_max': r(max(ws)),
                 'runs': int(runs.get(c, 0)),
