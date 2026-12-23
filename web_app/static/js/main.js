@@ -543,7 +543,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const d = run.data, res = run.res;
         const t = d.lndt.map(Math.exp);
         const wins = res.windows;
-        // Contiguous runs of the same label -> background bands.
+        // Continuous runs of the same label -> background bands.
         const bands = [];
         let start = 0;
         for (let i = 1; i <= wins.length; i++) {
@@ -587,7 +587,7 @@ document.addEventListener('DOMContentLoaded', function () {
             type: 'scatter', mode: 'markers', name: cname,
             marker: { symbol: 'star', size: opts.starSize || 16, color: '#111111', line: { color: '#ffffff', width: 1.5 } },
             customdata: res.centers.map(c => [regimeName(c.cluster), (100 * c.offset_frac).toFixed(1)]),
-            hovertemplate: `${cname.slice(0, -1)} of %{customdata[0]}<br>Δt = %{x:.4g}<br>Δp′ = %{y:.4g}<br>off the curve by %{customdata[1]}% of the ln Δp′ range<extra></extra>`,
+            hovertemplate: `${cname.slice(0, -1)} of %{customdata[0]}<br>Δt = %{x:.4g}<br>Δp′ = %{y:.4g}<br>off the curve by %{customdata[1]}% of the log Δp′ range<extra></extra>`,
         });
         return traces;
     }
@@ -692,9 +692,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function computeChecks(res, tol) {
         const mtr = findMTR(res, tol);
         const split = res.regimes.filter(r => r.runs > 1);
-        const contiguity = { pass: split.length === 0, split: split.map(r => [r.cluster, r.runs]),
+        const continuity = { pass: split.length === 0, split: split.map(r => [r.cluster, r.runs]),
             fragments: res.regimes.reduce((s, r) => s + r.runs, 0) - res.regimes.length };
-        return { mtr, contiguity };
+        return { mtr, continuity };
     }
     function currentTol() { return Math.max(0, Number(el.plateauTol.value) || 0); }
 
@@ -708,14 +708,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!run) return;
         const tol = currentTol();
         const ck = computeChecks(run.res, tol);
-        const m = ck.mtr, c = ck.contiguity;
+        const m = ck.mtr, c = ck.continuity;
         const items = [];
         // The MTR line is information only, not a pass or fail.
         items.push(`<li class="info-check"><span class="badge note">MTR</span>
             <span>${m.found ? `${regimeName(m.regime)} is the MTR` : `No regime has an average slope within |m| ≤ ${fmt(tol, 2)}; ${regimeName(m.regime)} is the closest to flat`}
             <span class="detail">${m.segWithin} of ${m.segTotal} segments with |m| ≤ ${fmt(tol, 2)}; average regime slope m = ${fmt(m.slope, 3)}.</span></span></li>`);
         items.push(checkItem(c.pass,
-            'Contiguity: each regime is one continuous time interval',
+            'Continuity: each regime is one continuous time interval',
             c.pass ? 'No regime is split.' :
                 c.split.map(([r, n]) => `${regimeName(r)} is split into ${n} intervals`).join('; ') + '.'));
         const th = run.res.thin;
@@ -874,7 +874,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <dt>k, w</dt><dd>k = ${run.res.k}${p.method === 'semi_automated' ? ` (${escapeHtml(ruleLabel(p))})` : ''}, w = ${p.window_size}</dd>
             <dt>Weights</dt><dd>${weights}</dd>
             <dt>MTR</dt><dd class="muted">${regimeName(m.regime)}${m.found ? '' : ' (closest to flat)'}, average m = ${fmt(m.slope, 3)}, ${m.segWithin} of ${m.segTotal} segments within the limit</dd>
-            <dt>Contiguous</dt><dd>${mark(ck.contiguity.pass)} ${ck.contiguity.fragments} extra interval(s)</dd>
+            <dt>Continuous</dt><dd>${mark(ck.continuity.pass)} ${ck.continuity.fragments} extra interval(s)</dd>
         </dl>`;
     }
 
@@ -930,8 +930,8 @@ document.addEventListener('DOMContentLoaded', function () {
             mtr_segments_within: ck.mtr.segWithin,
             mtr_segments: ck.mtr.segTotal,
             segment_slope_limit: tol,
-            contiguous_pass: ck.contiguity.pass,
-            extra_intervals: ck.contiguity.fragments,
+            contiguous_pass: ck.continuity.pass,   // key name kept so saved histories still load
+            extra_intervals: ck.continuity.fragments,
         };
         // Automatic updates while a student is adjusting a slider count as one run.
         // Only consecutive changes to the same single setting are merged, so a
@@ -966,7 +966,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!h.length) { table.innerHTML = '<tbody><tr><td class="left muted">No runs yet.</td></tr></tbody>'; return; }
         const head = `<tr><th>#</th><th class="left">Time</th><th class="left">Data</th><th class="left">Method</th><th>k</th><th>w</th>
             <th>λE</th><th>λθ</th><th>λτ</th><th>λΛ</th><th>p</th><th>PWBS+TWBS</th><th>m_ratio</th><th>δ</th><th>m₀</th>
-            <th class="left">MTR</th><th>Contiguous</th><th></th></tr>`;
+            <th class="left">MTR</th><th>Continuous</th><th></th></tr>`;
         const tick = ok => ok ? '✓' : '✗';
         const rows = h.slice().reverse().map((r, i) => {
             const p = r.params, med = r.backbone === 'kmedoids', semi = r.method === 'semi_automated';
@@ -1016,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'window_size', 'n_clusters_requested', 'lambda_e', 'lambda_theta', 'lambda_tau', 'lambda_Lambda', 'p_vsize',
             'rise_joined', 'm_ratio', 'delta', 'm0_near_zero_slope',
             'mtr_regime', 'mtr_within_limit', 'mtr_average_slope', 'mtr_segments_within', 'mtr_segments', 'segment_slope_limit',
-            'contiguous_pass', 'extra_intervals'];
+            'continuous_pass', 'extra_intervals'];
         const med = r => r.backbone === 'kmedoids';
         const semi = r => r.method === 'semi_automated';
         const rows = state.history.map(r => {
